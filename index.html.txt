@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Дача Заподгорье</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, 'Segoe UI', 'Roboto', sans-serif;
+    }
+
+    body {
+      background: linear-gradient(145deg, #1e5a3a 0%, #2e8b57 50%, #ffd700 100%);
+      background-attachment: fixed;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .app-container {
+      max-width: 1300px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      border-radius: 48px;
+      padding: 20px 24px;
+      box-shadow: 0 20px 35px rgba(0, 0, 0, 0.25);
+      transition: all 0.2s ease;
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 12px; }
+      .app-container { padding: 16px; border-radius: 32px; }
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 245, 0.2);
+      backdrop-filter: blur(8px);
+      border-radius: 32px;
+      padding: 24px;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .glass-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 20px rgba(0, 0, 0, 0.15);
+    }
+
+    .gradient-btn {
+      background: linear-gradient(95deg, #ffb347, #ff8c00);
+      border: none;
+      color: white;
+      font-weight: 600;
+      padding: 10px 20px;
+      border-radius: 60px;
+      cursor: pointer;
+      transition: 0.2s;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .gradient-btn:active { transform: scale(0.97); }
+
+    input, textarea, select {
+      background: rgba(255, 248, 225, 0.95);
+      border: 1.5px solid #ffda88;
+      border-radius: 48px;
+      padding: 12px 18px;
+      width: 100%;
+      font-size: 15px;
+      transition: 0.2s;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: #ffaa33;
+      box-shadow: 0 0 0 2px rgba(255, 170, 51, 0.3);
+    }
+
+    .logo {
+      font-size: 32px;
+      font-weight: 800;
+      color: #fffbe6;
+      text-shadow: 3px 3px 0 #2c5a2e;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .flex-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 20px 0 10px;
+    }
+
+    .user-card {
+      background: white;
+      border-radius: 60px;
+      padding: 10px 18px;
+      margin: 12px 0;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #ffc107;
+      background: #e9ecef;
+    }
+
+    .chat-message {
+      background: #fffaf0;
+      border-left: 6px solid #ffb347;
+      border-radius: 24px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    .badge {
+      background: #1e5a3a;
+      color: white;
+      border-radius: 40px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+<div class="app-container" id="appRoot"></div>
+
+<script>
+  (function() {
+    // ---------- ИНИЦИАЛИЗАЦИЯ ХРАНИЛИЩА ----------
+    function loadData(key, defaultValue) {
+      const raw = localStorage.getItem(key);
+      if (!raw) return defaultValue;
+      try { return JSON.parse(raw); } catch(e) { return defaultValue; }
+    }
+    function saveData(key, value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    let users = loadData('dacha_users', []);
+    let currentUserId = localStorage.getItem('dacha_currentUserId') || null;
+
+    // Функция для поиска пользователя по ID
+    function findUserById(id) {
+      return users.find(u => u.id === id) || null;
+    }
+
+    // Сохранение пользователя
+    function saveUsers() {
+      saveData('dacha_users', users);
+    }
+
+    // ---- Вспомогательные функции для работы с сущностями ----
+    let messages = loadData('dacha_messages', []);
+    let complaints = loadData('dacha_complaints', []);
+    let events = loadData('dacha_events', []);
+    let privateMessages = loadData('dacha_privateMessages', []);
+
+    function saveMessages() { saveData('dacha_messages', messages); }
+    function saveComplaints() { saveData('dacha_complaints', complaints); }
+    function saveEvents() { saveData('dacha_events', events); }
+    function savePrivateMessages() { saveData('dacha_privateMessages', privateMessages); }
+
+    // ---- Регистрация / Вход (работает полностью локально) ----
+    function registerUser(name, password, houseNumber, age, photoBase64) {
+      if (age > 14) return { success: false, error: "Возраст не может быть больше 14 лет." };
+      if (!/^[А-Яа-яA-Za-z0-9_]{2,20}$/.test(name)) return { success: false, error: "Имя 2-20 букв/цифр/_, без пробелов." };
+      if (houseNumber.length < 1 || houseNumber.length > 4) return { success: false, error: "Номер дома 1-4 символа." };
+      if (password.length < 4) return { success: false, error: "Пароль минимум 4 символа." };
+
+      if (users.find(u => u.name === name)) return { success: false, error: "Имя уже занято." };
+
+      let role = "user";
+      if (name.toUpperCase() === "ADMIN") {
+        if (users.some(u => u.role === "admin")) return { success: false, error: "Администратор уже существует." };
+        role = "admin";
+      }
+
+      const id = crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random();
+      const newUser = {
+        id, name, password, houseNumber, age,
+        photo: photoBase64 || "",
+        role, banned: false,
+        regDate: new Date().toISOString()
+      };
+      users.push(newUser);
+      saveUsers();
+      return { success: true, user: { ...newUser, banned: false } };
+    }
+
+    function loginUser(name, password) {
+      const user = users.find(u => u.name === name && u.password === password);
+      if (!user) return null;
+      if (user.banned) return { banned: true };
+      return { id: user.id, name: user.name, role: user.role, houseNumber: user.houseNumber, age: user.age, photo: user.photo };
+    }
+
+    function getUserById(uid) {
+      const user = users.find(u => u.id === uid);
+      if (!user) return null;
+      if (user.banned) return { banned: true };
+      return { id: user.id, name: user.name, role: user.role, houseNumber: user.houseNumber, age: user.age, photo: user.photo };
+    }
+
+    // ---- Общий чат ----
+    function sendMessage(text, photoBase64, userId) {
+      const user = findUserById(userId);
+      if (!user || user.banned) return false;
+      messages.unshift({
+        id: Date.now() + '-' + Math.random(),
+        fromName: user.name,
+        text: text || '',
+        photo: photoBase64 || '',
+        timestamp: new Date().toISOString()
+      });
+      if (messages.length > 200) messages = messages.slice(0, 200);
+      saveMessages();
+      return true;
+    }
+
+    function getMessages(limit = 50) {
+      return messages.slice(0, limit);
+    }
+
+    // ---- Жалобы (локально) ----
+    function sendComplaint(toUserId, text, fromUserId) {
+      const fromUser = findUserById(fromUserId);
+      const toUser = findUserById(toUserId);
+      if (!fromUser || !toUser) return false;
+      complaints.unshift({
+        id: Date.now() + '-' + Math.random(),
+        fromId: fromUserId,
+        fromName: fromUser.name,
+        toId: toUserId,
+        toName: toUser.name,
+        text: text,
+        status: "pending",
+        adminResponse: "",
+        timestamp: new Date().toISOString()
+      });
+      saveComplaints();
+      return true;
+    }
+
+    function getComplaints() { return complaints; }
+
+    function respondToComplaint(complaintId, response, adminId) {
+      const admin = findUserById(adminId);
+      if (!admin || admin.role !== "admin") return false;
+      const idx = complaints.findIndex(c => c.id == complaintId);
+      if (idx !== -1) {
+        complaints[idx].status = "resolved";
+        complaints[idx].adminResponse = response;
+        saveComplaints();
+        return true;
+      }
+      return false;
+    }
+
+    // ---- Личные сообщения (приватные) ----
+    function sendPrivateMessage(toUserId, text, fromUserId) {
+      const fromUser = findUserById(fromUserId);
+      const toUser = findUserById(toUserId);
+      if (!fromUser || !toUser || fromUser.banned) return false;
+      privateMessages.unshift({
+        id: Date.now() + '-' + Math.random(),
+        fromId: fromUserId,
+        fromName: fromUser.name,
+        toId: toUserId,
+        text: text,
+        read: false,
+        timestamp: new Date().toISOString()
+      });
+      savePrivateMessages();
+      return true;
+    }
+
+    function getPrivateMessagesForUser(uid) {
+      return privateMessages.filter(m => m.toId === uid).sort((a,b)=> new Date(b.timestamp) - new Date(a.timestamp));
+    }
+
+    // ---- Список пользователей (с фильтром бана) ----
+    function getAllUsers() {
+      return users.map(u => ({
+        id: u.id, name: u.name, houseNumber: u.houseNumber,
+        role: u.role, banned: u.banned, photo: u.photo
+      }));
+    }
+
+    function banUser(adminId, userId) {
+      const admin = findUserById(adminId);
+      if (!admin || admin.role !== "admin") return false;
+      const target = users.find(u => u.id === userId);
+      if (target && target.role !== "admin") {
+        target.banned = true;
+        saveUsers();
+        return true;
+      }
+      return false;
+    }
+
+    function unbanUser(adminId, userId) {
+      const admin = findUserById(adminId);
+      if (!admin || admin.role !== "admin") return false;
+      const target = users.find(u => u.id === userId);
+      if (target) {
+        target.banned = false;
+        saveUsers();
+        return true;
+      }
+      return false;
+    }
+
+    // ---- Мероприятия ----
+    function createEvent(title, description, eventDate, adminId) {
+      const admin = findUserById(adminId);
+      if (!admin || admin.role !== "admin") return false;
+      events.unshift({
+        id: Date.now() + '-' + Math.random(),
+        title, description, eventDate,
+        createdBy: admin.name,
+        createdAt: new Date().toISOString()
+      });
+      saveEvents();
+      return true;
+    }
+    function getEvents() {
+      return [...events].sort((a,b) => new Date(a.eventDate) - new Date(b.eventDate));
+    }
+
+    // ---- Ассистент ----
+    function assistantAnswer(questionId) {
+      const answers = {
+        "1": "📷 Изменить фото: нажмите на аватар → загрузите новое фото.",
+        "2": "🚫 Правила чата: нельзя материться, угрожать, спамить.",
+        "3": "⚠️ Пожаловаться: раздел «Все пользователи» → кнопка «Жалоба».",
+        "4": "🎉 Мероприятия создаёт администратор, смотрите в разделе мероприятий."
+      };
+      return answers[questionId] || "Выберите вопрос из списка.";
+    }
+
+    // ---------- ОТРИСОВКА ИНТЕРФЕЙСА (Рендер) ----------
+    let currentUser = null;
+
+    function renderAuth() {
+      const html = `
+        <div class="logo">🏡 ДАЧА ЗАПОДГОРЬЕ 🌾</div>
+        <div class="glass-card" style="max-width:560px; margin:0 auto;">
+          <h3 style="color:white; margin-bottom:12px;">🔐 Вход</h3>
+          <input type="text" id="loginName" placeholder="Имя пользователя" class="mb-2">
+          <input type="password" id="loginPass" placeholder="Пароль" class="mb-2">
+          <button class="gradient-btn" id="loginBtn">Войти</button>
+          <hr style="margin:24px 0 16px; border-color:#ffda88;">
+          <h4 style="color:white;">🌱 Регистрация</h4>
+          <input type="text" id="regName" placeholder="Имя (2-20 букв/цифр/_)">
+          <input type="password" id="regPass" placeholder="Пароль (мин 4 символа)">
+          <input type="text" id="regHouse" placeholder="Номер дома (1-4 симв.)">
+          <input type="number" id="regAge" placeholder="Возраст (до 14 лет)">
+          <label style="color:#fef5dd;">Фото профиля (необязательно)</label>
+          <input type="file" id="regPhoto" accept="image/*">
+          <button class="gradient-btn" id="registerBtn">Стать дачником</button>
+          <div id="authError" style="color:#ffd966; margin-top:12px;"></div>
+        </div>
+      `;
+      document.getElementById('appRoot').innerHTML = html;
+      document.getElementById('loginBtn').onclick = () => {
+        const name = document.getElementById('loginName').value.trim();
+        const pass = document.getElementById('loginPass').value;
+        if (!name || !pass) {
+          document.getElementById('authError').innerText = "Введите имя и пароль";
+          return;
+        }
+        const user = loginUser(name, pass);
+        if (user && user.banned === true) {
+          document.getElementById('authError').innerText = "Ваш аккаунт заблокирован";
+          return;
+        }
+        if (user && user.id) {
+          localStorage.setItem('dacha_currentUserId', user.id);
+          currentUser = user;
+          renderMainMenu();
+        } else {
+          document.getElementById('authError').innerText = "Неверное имя или пароль";
+        }
+      };
+      document.getElementById('registerBtn').onclick = () => {
+        const name = document.getElementById('regName').value.trim();
+        const pass = document.getElementById('regPass').value;
+        const house = document.getElementById('regHouse').value.trim();
+        const age = parseInt(document.getElementById('regAge').value);
+        const file = document.getElementById('regPhoto').files[0];
+        if (!name || !pass || !house || isNaN(age)) {
+          document.getElementById('authError').innerText = "Заполните все поля";
+          return;
+        }
+        const processPhoto = (photo64) => {
+          const res = registerUser(name, pass, house, age, photo64);
+          if (res.success) {
+            localStorage.setItem('dacha_currentUserId', res.user.id);
+            currentUser = res.user;
+            renderMainMenu();
+          } else {
+            document.getElementById('authError').innerText = res.error;
+          }
+        };
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (e) => processPhoto(e.target.result);
+          reader.readAsDataURL(file);
+        } else {
+          processPhoto("");
+        }
+      };
+    }
+
+    function renderMainMenu() {
+      if (!currentUser) {
+        renderAuth();
+        return;
+      }
+      const isAdmin = currentUser.role === "admin";
+      const headerButtons = `
+        <div class="flex-buttons">
+          <button class="gradient-btn" id="usersSectionBtn">👥 Все пользователи</button>
+          <button class="gradient-btn" id="chatSectionBtn">💬 Общий чат</button>
+          <button class="gradient-btn" id="complaintsSectionBtn">⚠️ Жалобы</button>
+          <button class="gradient-btn" id="eventsSectionBtn">📅 Мероприятия</button>
+          <button class="gradient-btn" id="assistantSectionBtn">🤖 Ассистент</button>
+          <button class="gradient-btn" id="rulesBtn">📜 Правила</button>
+          ${isAdmin ? '<button class="gradient-btn" id="adminPanelBtn">⚙️ Админ панель</button>' : ''}
+          <button class="gradient-btn" id="logoutBtn">🚪 Выйти</button>
+        </div>
+        <div id="dynamicContent" style="margin-top:24px;"></div>
+      `;
+      document.getElementById('appRoot').innerHTML = `
+        <div class="logo">🏡 ДАЧА ЗАПОДГОРЬЕ 🌾</div>
+        <div class="glass-card">${headerButtons}</div>
+      `;
+      document.getElementById('usersSectionBtn').onclick = () => renderUsersList();
+      document.getElementById('chatSectionBtn').onclick = () => renderChat();
+      document.getElementById('complaintsSectionBtn').onclick = () => renderComplaints();
+      document.getElementById('eventsSectionBtn').onclick = () => renderEvents();
+      document.getElementById('assistantSectionBtn').onclick = () => renderAssistant();
+      document.getElementById('rulesBtn').onclick = () => alert("📜 ПРАВИЛА ДАЧИ ЗАПОДГОРЬЕ 📜\n1. Без мата, оскорблений и угроз.\n2. Не спамить.\n3. Уважать других.\n4. Администратор может забанить.\n5. Жалобы обрабатываются.\n\n🍃 Берегите добрую атмосферу!");
+      if (isAdmin) document.getElementById('adminPanelBtn').onclick = () => renderAdminPanel();
+      document.getElementById('logoutBtn').onclick = () => {
+        localStorage.removeItem('dacha_currentUserId');
+        currentUser = null;
+        renderAuth();
+      };
+      // по умолчанию показываем список пользователей
+      renderUsersList();
+    }
+
+    function renderUsersList() {
+      const all = getAllUsers();
+      let html = `<h3 style="color:white;">👥 Соседи</h3>`;
+      all.forEach(u => {
+        if (u.banned) return;
+        html += `
+          <div class="user-card">
+            <img class="avatar" src="${u.photo || 'https://via.placeholder.com/48?text=Avatar'}" onerror="this.src='https://via.placeholder.com/48'">
+            <div><b>${escapeHtml(u.name)}</b> (дом ${escapeHtml(u.houseNumber)})</div>
+            <button class="gradient-btn" data-uid="${u.id}" data-name="${u.name}" id="pm_${u.id}">📨 Написать</button>
+            <button class="gradient-btn" style="background:#aa4444;" data-uid="${u.id}" data-name="${u.name}" id="comp_${u.id}">⚠️ Жалоба</button>
+          </div>
+        `;
+      });
+      document.getElementById('dynamicContent').innerHTML = html;
+      all.forEach(u => {
+        const pmBtn = document.getElementById(`pm_${u.id}`);
+        if (pmBtn) pmBtn.onclick = () => {
+          const msg = prompt(`Личное сообщение для ${u.name}:`);
+          if (msg && msg.trim()) {
+            if(sendPrivateMessage(u.id, msg, currentUser.id)) alert("Отправлено!");
+            else alert("Ошибка отправки");
+          }
+        };
+        const compBtn = document.getElementById(`comp_${u.id}`);
+        if (compBtn) compBtn.onclick = () => {
+          const reason = prompt(`Жалоба на ${u.name}:`);
+          if (reason && reason.trim()) {
+            if(sendComplaint(u.id, reason, currentUser.id)) alert("Жалоба отправлена");
+            else alert("Ошибка");
+          }
+        };
+      });
+    }
+
+    function renderChat() {
+      const chatHtml = `
+        <h3 style="color:white;">💬 Общий чат</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="chatMsgInput" placeholder="Ваше сообщение..." style="flex:1;">
+          <input type="file" id="chatPhotoInput" accept="image/*" style="width:auto;">
+          <button class="gradient-btn" id="sendChatMsgBtn">Отправить</button>
+        </div>
+        <div id="chatMessagesList" style="max-height:420px; overflow-y:auto; margin-top:20px;"></div>
+      `;
+      document.getElementById('dynamicContent').innerHTML = chatHtml;
+      function refreshMessages() {
+        const msgs = getMessages(50);
+        const container = document.getElementById('chatMessagesList');
+        if (!container) return;
+        let inner = '';
+        msgs.forEach(m => {
+          inner += `<div class="chat-message"><b>${escapeHtml(m.fromName)}</b> ${new Date(m.timestamp).toLocaleTimeString()}<br>${escapeHtml(m.text)}${m.photo ? `<br><img src="${m.photo}" style="max-width:150px; border-radius:16px; margin-top:8px;">` : ''}</div>`;
+        });
+        container.innerHTML = inner;
+      }
+      document.getElementById('sendChatMsgBtn').onclick = () => {
+        const text = document.getElementById('chatMsgInput').value;
+        const file = document.getElementById('chatPhotoInput').files[0];
+        if (!text && !file) return;
+        const finishSend = (photo64) => {
+          sendMessage(text, photo64, currentUser.id);
+          document.getElementById('chatMsgInput').value = '';
+          document.getElementById('chatPhotoInput').value = '';
+          refreshMessages();
+        };
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (e) => finishSend(e.target.result);
+          reader.readAsDataURL(file);
+        } else {
+          finishSend('');
+        }
+      };
+      refreshMessages();
+      if (window.chatRefreshInterval) clearInterval(window.chatRefreshInterval);
+      window.chatRefreshInterval = setInterval(refreshMessages, 5000);
+    }
+
+    function renderComplaints() {
+      const allComplaints = getComplaints();
+      let html = `<h3 style="color:white;">📢 Система жалоб</h3><textarea id="newComplaintText" rows="2" placeholder="Напишите жалобу (укажите имя нарушителя)"></textarea><button class="gradient-btn" id="sendComplaintBtn">Отправить жалобу</button><hr>`;
+      if (currentUser.role === 'admin') {
+        html += `<h4 style="color:white;">📋 Все жалобы (админ-ответ)</h4>`;
+        allComplaints.forEach(c => {
+          html += `<div class="chat-message"><b>От: ${escapeHtml(c.fromName)} на ${escapeHtml(c.toName)}</b><br>${escapeHtml(c.text)}<br><span class="badge">${c.status}</span><br><textarea id="resp_${c.id}" placeholder="Ответ администратора...">${escapeHtml(c.adminResponse)}</textarea><button class="gradient-btn" data-id="${c.id}" id="respondBtn_${c.id}">Ответить</button></div>`;
+        });
+      } else {
+        const myComplaints = allComplaints.filter(c => c.fromId === currentUser.id);
+        html += `<p style="color:white;">Ваши жалобы и ответы:</p>`;
+        myComplaints.forEach(c => {
+          html += `<div class="chat-message"><b>${escapeHtml(c.toName)}</b><br>${escapeHtml(c.text)}<br>📌 Ответ админа: ${escapeHtml(c.adminResponse) || 'ожидает'}</div>`;
+        });
+      }
+      document.getElementById('dynamicContent').innerHTML = html;
+      if (document.getElementById('sendComplaintBtn')) {
+        document.getElementById('sendComplaintBtn').onclick = () => {
+          const txt = document.getElementById('newComplaintText').value;
+          if (!txt) return;
+          sendComplaint(currentUser.id, txt, currentUser.id);
+          renderComplaints();
+        };
+      }
+      if (currentUser.role === 'admin') {
+        allComplaints.forEach(c => {
+          const btn = document.getElementById(`respondBtn_${c.id}`);
+          if (btn) btn.onclick = () => {
+            const response = document.getElementById(`resp_${c.id}`).value;
+            respondToComplaint(c.id, response, currentUser.id);
+            renderComplaints();
+          };
+        });
+      }
+    }
+
+    function renderEvents() {
+      const eventsList = getEvents();
+      let html = `<h3 style="color:white;">🎉 Мероприятия</h3>`;
+      if (currentUser.role === 'admin') {
+        html += `<div class="glass-card"><input id="eventTitle" placeholder="Название"><input id="eventDesc" placeholder="Описание"><input type="date" id="eventDate"><button class="gradient-btn" id="createEventBtn">➕ Создать мероприятие</button></div>`;
+      }
+      html += `<div>`;
+      eventsList.forEach(e => {
+        html += `<div class="glass-card">📌 <b>${escapeHtml(e.title)}</b> — ${escapeHtml(e.eventDate)}<br>${escapeHtml(e.description)}<br><small>организатор: ${escapeHtml(e.createdBy)}</small></div>`;
+      });
+      html += `</div>`;
+      document.getElementById('dynamicContent').innerHTML = html;
+      if (currentUser.role === 'admin' && document.getElementById('createEventBtn')) {
+        document.getElementById('createEventBtn').onclick = () => {
+          const title = document.getElementById('eventTitle').value;
+          const desc = document.getElementById('eventDesc').value;
+          const date = document.getElementById('eventDate').value;
+          if (!title || !desc || !date) return alert("Заполните поля");
+          createEvent(title, desc, date, currentUser.id);
+          renderEvents();
+        };
+      }
+    }
+
+    function renderAssistant() {
+      const html = `<h3 style="color:white;">🤖 Ассистент Дачи</h3>
+        <select id="assistSelect" class="glass-card" style="width:100%;">
+          <option value="1">Как сменить фото?</option>
+          <option value="2">Правила чата</option>
+          <option value="3">Как пожаловаться?</option>
+          <option value="4">Где смотреть мероприятия?</option>
+        </select>
+        <button class="gradient-btn" id="askAssistantBtn">Спросить</button>
+        <div id="assistantReply" style="background:white; border-radius:28px; padding:18px; margin-top:20px;"></div>
+      `;
+      document.getElementById('dynamicContent').innerHTML = html;
+      document.getElementById('askAssistantBtn').onclick = () => {
+        const q = document.getElementById('assistSelect').value;
+        const reply = assistantAnswer(q);
+        document.getElementById('assistantReply').innerHTML = `<p>✨ ${reply}</p>`;
+      };
+    }
+
+    function renderAdminPanel() {
+      const all = getAllUsers();
+      let html = `<h3 style="color:white;">⚙️ Администрирование</h3><div class="glass-card">`;
+      all.forEach(u => {
+        if (u.role !== 'admin') {
+          html += `<div>${escapeHtml(u.name)} (дом ${escapeHtml(u.houseNumber)}) — ${u.banned ? '🚫 забанен' : '✅ активен'} <button class="gradient-btn" data-id="${u.id}" id="ban_${u.id}">🔨 Забанить</button> <button class="gradient-btn" data-id="${u.id}" id="unban_${u.id}">🔓 Разбанить</button></div>`;
+        }
+      });
+      html += `<hr><h4>➕ Мероприятие (быстрое создание)</h4><input id="eventTitleAdmin" placeholder="Название"><input id="eventDescAdmin" placeholder="Описание"><input type="date" id="eventDateAdmin"><button class="gradient-btn" id="createEventAdminBtn">Создать</button><hr><button class="gradient-btn" id="refreshDataBtn">Обновить список</button></div>`;
+      document.getElementById('dynamicContent').innerHTML = html;
+      all.forEach(u => {
+        if (u.role !== 'admin') {
+          const banBtn = document.getElementById(`ban_${u.id}`);
+          if (banBtn) banBtn.onclick = () => { banUser(currentUser.id, u.id); renderAdminPanel(); };
+          const unbanBtn = document.getElementById(`unban_${u.id}`);
+          if (unbanBtn) unbanBtn.onclick = () => { unbanUser(currentUser.id, u.id); renderAdminPanel(); };
+        }
+      });
+      if (document.getElementById('createEventAdminBtn')) {
+        document.getElementById('createEventAdminBtn').onclick = () => {
+          const title = document.getElementById('eventTitleAdmin').value;
+          const desc = document.getElementById('eventDescAdmin').value;
+          const date = document.getElementById('eventDateAdmin').value;
+          if (!title || !desc || !date) return alert("Заполните поля");
+          createEvent(title, desc, date, currentUser.id);
+          renderAdminPanel();
+        };
+      }
+      document.getElementById('refreshDataBtn').onclick = () => renderAdminPanel();
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return str.replace(/[&<>]/g, function(m) {
+        if (m === '&') return '&amp;';
+        if (m === '<') return '&lt;';
+        if (m === '>') return '&gt;';
+        return m;
+      }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+        return c;
+      });
+    }
+
+    // Старт приложения
+    const savedId = localStorage.getItem('dacha_currentUserId');
+    if (savedId) {
+      const restored = getUserById(savedId);
+      if (restored && !restored.banned) {
+        currentUser = restored;
+        renderMainMenu();
+      } else {
+        if (restored && restored.banned) alert("Ваш аккаунт заблокирован администратором.");
+        localStorage.removeItem('dacha_currentUserId');
+        renderAuth();
+      }
+    } else {
+      renderAuth();
+    }
+  })();
+</script>
+</body>
+</html>
